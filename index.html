@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>看板任務管理 — Kanban App</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="5" height="16" rx="1"></rect>
+            <rect x="10" y="4" width="5" height="11" rx="1"></rect>
+            <rect x="17" y="4" width="4" height="14" rx="1"></rect>
+          </svg>
+        </div>
+        <div>
+          <h1>看板任務管理</h1>
+          <p class="subtitle">簡單直覺的專案進度追蹤工具</p>
+        </div>
+      </div>
+      <div class="header-stats">
+        <span class="stat-pill" id="total-count">共 0 項任務</span>
+      </div>
+    </header>
+
+    <section class="form-card" aria-label="新增任務表單">
+      <form id="task-form" class="task-form">
+        <div class="form-grid">
+          <div class="field field-title">
+            <label for="task-title">任務標題 <span class="required">*</span></label>
+            <input
+              type="text"
+              id="task-title"
+              name="title"
+              placeholder="例如：完成首頁切版"
+              maxlength="120"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="field field-due">
+            <label for="task-due-date">截止日期（選填）</label>
+            <input
+              type="date"
+              id="task-due-date"
+              name="dueDate"
+            />
+          </div>
+
+          <div class="field field-status">
+            <label for="task-status">欄位</label>
+            <select id="task-status" name="status">
+              <option value="todo">待辦</option>
+              <option value="in-progress">進行中</option>
+              <option value="done">已完成</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-bottom">
+          <div class="field field-desc">
+            <label for="task-desc">任務說明（選填）</label>
+            <input
+              type="text"
+              id="task-desc"
+              name="description"
+              placeholder="補充細節或注意事項..."
+              maxlength="300"
+              autocomplete="off"
+            />
+          </div>
+          <button type="submit" class="btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            新增任務
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <main class="board" aria-label="任務看板">
+      <section class="column" data-status="todo">
+        <div class="column-header">
+          <div class="column-title-wrap">
+            <span class="status-dot dot-todo"></span>
+            <h2>待辦</h2>
+          </div>
+          <span class="column-count" data-count="todo">0</span>
+        </div>
+        <div class="task-list" id="list-todo" data-status="todo"></div>
+      </section>
+
+      <section class="column" data-status="in-progress">
+        <div class="column-header">
+          <div class="column-title-wrap">
+            <span class="status-dot dot-progress"></span>
+            <h2>進行中</h2>
+          </div>
+          <span class="column-count" data-count="in-progress">0</span>
+        </div>
+        <div class="task-list" id="list-in-progress" data-status="in-progress"></div>
+      </section>
+
+      <section class="column" data-status="done">
+        <div class="column-header">
+          <div class="column-title-wrap">
+            <span class="status-dot dot-done"></span>
+            <h2>已完成</h2>
+          </div>
+          <span class="column-count" data-count="done">0</span>
+        </div>
+        <div class="task-list" id="list-done" data-status="done"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
