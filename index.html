@@ -62,6 +62,46 @@
           </div>
         </div>
 
+        <div class="form-grid-extra">
+          <div class="field field-priority">
+            <label for="task-priority">優先度</label>
+            <select id="task-priority" name="priority">
+              <option value="High">High</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+
+          <div class="field field-category">
+            <label for="task-category">分類（選填）</label>
+            <input
+              type="text"
+              id="task-category"
+              name="category"
+              list="category-options"
+              placeholder="例如：工作、生活"
+              maxlength="40"
+              autocomplete="off"
+            />
+            <datalist id="category-options">
+              <option value="工作"></option>
+              <option value="生活"></option>
+            </datalist>
+          </div>
+
+          <div class="field field-owner">
+            <label for="task-owner">負責人（選填）</label>
+            <input
+              type="text"
+              id="task-owner"
+              name="owner"
+              placeholder="例如：小林、小陳"
+              maxlength="40"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
         <div class="form-row-bottom">
           <div class="field field-desc">
             <label for="task-desc">任務說明（選填）</label>

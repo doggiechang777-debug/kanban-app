@@ -119,6 +119,12 @@ body {
   gap: 12px;
 }
 
+.form-grid-extra {
+  display: grid;
+  grid-template-columns: 140px 1fr 1fr;
+  gap: 12px;
+}
+
 .form-row-bottom {
   display: flex;
   align-items: flex-end;
@@ -337,6 +343,55 @@ body {
   word-break: break-word;
 }
 
+.task-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid transparent;
+}
+
+.priority-badge.is-high {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.priority-badge.is-medium {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.priority-badge.is-low {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.category-badge {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.owner-badge {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
 .task-meta {
   display: flex;
   align-items: center;
@@ -420,7 +475,8 @@ body {
     padding: 18px 14px 36px;
   }
 
-  .form-grid {
+  .form-grid,
+  .form-grid-extra {
     grid-template-columns: 1fr;
   }
 

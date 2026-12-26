@@ -1,13 +1,17 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "kanban_app_tasks_v1";
+  const STORAGE_KEY = "kanban_app_tasks_v2";
   const STATUS_ORDER = ["todo", "in-progress", "done"];
+  const PRIORITY_OPTIONS = ["High", "Medium", "Low"];
 
   const form = document.getElementById("task-form");
   const titleInput = document.getElementById("task-title");
   const dueDateInput = document.getElementById("task-due-date");
   const statusSelect = document.getElementById("task-status");
+  const prioritySelect = document.getElementById("task-priority");
+  const categoryInput = document.getElementById("task-category");
+  const ownerInput = document.getElementById("task-owner");
   const descInput = document.getElementById("task-desc");
   const totalCountEl = document.getElementById("total-count");
 
@@ -48,26 +52,61 @@
     return [
       {
         id: createId(),
-        title: "整理本週待辦事項",
-        description: "確認優先順序與負責人",
-        dueDate: getTodayDateString(),
-        status: "todo",
-      },
-      {
-        id: createId(),
-        title: "規劃下一階段功能",
-        description: "列出核心需求與預計時程",
-        dueDate: offsetDateString(5),
+        title: "準備說明會簡報",
+        description: "",
+        priority: "High",
+        category: "工作",
+        owner: "小林",
+        dueDate: "",
         status: "in-progress",
       },
       {
         id: createId(),
-        title: "部署 GitHub Pages",
-        description: "設定 main 分支自動發布公開連結",
+        title: "回覆建商週報",
+        description: "",
+        priority: "High",
+        category: "工作",
+        owner: "小陳",
+        dueDate: "",
+        status: "todo",
+      },
+      {
+        id: createId(),
+        title: "預約健康檢查",
+        description: "",
+        priority: "Medium",
+        category: "生活",
+        owner: "小林",
+        dueDate: "",
+        status: "todo",
+      },
+      {
+        id: createId(),
+        title: "繳信用卡費",
+        description: "",
+        priority: "High",
+        category: "生活",
+        owner: "小林",
         dueDate: "",
         status: "done",
       },
     ];
+  }
+
+  function normalizeTask(task) {
+    const priority = PRIORITY_OPTIONS.includes(task.priority)
+      ? task.priority
+      : "Medium";
+    return {
+      id: task.id || createId(),
+      title: typeof task.title === "string" ? task.title : "",
+      description: typeof task.description === "string" ? task.description : "",
+      priority,
+      category: typeof task.category === "string" ? task.category : "",
+      owner: typeof task.owner === "string" ? task.owner : "",
+      dueDate: typeof task.dueDate === "string" ? task.dueDate : "",
+      status: STATUS_ORDER.includes(task.status) ? task.status : "todo",
+    };
   }
 
   function loadTasks() {
@@ -75,7 +114,9 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return getDefaultTasks();
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : getDefaultTasks();
+      return Array.isArray(parsed)
+        ? parsed.map(normalizeTask)
+        : getDefaultTasks();
     } catch {
       return getDefaultTasks();
     }
@@ -123,6 +164,46 @@
     label.textContent = formatDueDate(dueDate);
     badge.appendChild(label);
     return badge;
+  }
+
+  function createTaskTags(task) {
+    const wrap = document.createElement("div");
+    wrap.className = "task-tags";
+
+    if (task.priority) {
+      const pBadge = document.createElement("span");
+      const level = task.priority.toLowerCase();
+      pBadge.className = `tag-badge priority-badge is-${level}`;
+      pBadge.title = "優先度";
+      pBadge.textContent = task.priority;
+      wrap.appendChild(pBadge);
+    }
+
+    if (task.category) {
+      const cBadge = document.createElement("span");
+      cBadge.className = "tag-badge category-badge";
+      cBadge.title = "分類";
+      cBadge.textContent = task.category;
+      wrap.appendChild(cBadge);
+    }
+
+    if (task.owner) {
+      const oBadge = document.createElement("span");
+      oBadge.className = "tag-badge owner-badge";
+      oBadge.title = "負責人";
+      oBadge.appendChild(
+        createSvgIcon(
+          '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+            '<circle cx="12" cy="7" r="4"></circle>'
+        )
+      );
+      const label = document.createElement("span");
+      label.textContent = task.owner;
+      oBadge.appendChild(label);
+      wrap.appendChild(oBadge);
+    }
+
+    return wrap;
   }
 
   function createTaskCard(task) {
@@ -175,6 +256,11 @@
       desc.className = "task-desc";
       desc.textContent = task.description;
       card.appendChild(desc);
+    }
+
+    const tags = createTaskTags(task);
+    if (tags.childElementCount > 0) {
+      card.appendChild(tags);
     }
 
     const meta = document.createElement("div");
@@ -246,14 +332,19 @@
     }
   }
 
-  function addTask({ title, description, dueDate, status }) {
-    tasks.unshift({
-      id: createId(),
-      title,
-      description,
-      dueDate: dueDate || "",
-      status: STATUS_ORDER.includes(status) ? status : "todo",
-    });
+  function addTask({ title, description, priority, category, owner, dueDate, status }) {
+    tasks.unshift(
+      normalizeTask({
+        id: createId(),
+        title,
+        description,
+        priority,
+        category,
+        owner,
+        dueDate: dueDate || "",
+        status,
+      })
+    );
     saveTasks(tasks);
     render();
   }
@@ -309,11 +400,15 @@
     addTask({
       title,
       description: descInput.value.trim(),
+      priority: prioritySelect.value,
+      category: categoryInput.value.trim(),
+      owner: ownerInput.value.trim(),
       dueDate: dueDateInput.value.trim(),
       status: statusSelect.value,
     });
 
     form.reset();
+    prioritySelect.value = "Medium";
     statusSelect.value = "todo";
     titleInput.focus();
   });
