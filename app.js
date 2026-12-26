@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "kanban_app_tasks_v2";
+  const SYNC_META_KEY = "kanban_app_last_sync_v1";
   const STATUS_ORDER = ["todo", "in-progress", "done"];
   const PRIORITY_OPTIONS = ["High", "Medium", "Low"];
 
@@ -14,6 +15,17 @@
   const ownerInput = document.getElementById("task-owner");
   const descInput = document.getElementById("task-desc");
   const totalCountEl = document.getElementById("total-count");
+
+  const openSyncBtn = document.getElementById("open-sync-btn");
+  const closeSyncBtn = document.getElementById("close-sync-btn");
+  const syncModal = document.getElementById("sync-modal");
+  const fsSyncSection = document.getElementById("fs-sync-section");
+  const twoWayFileSyncBtn = document.getElementById("two-way-file-sync-btn");
+  const importCsvBtn = document.getElementById("import-csv-btn");
+  const exportCsvBtn = document.getElementById("export-csv-btn");
+  const csvImportInput = document.getElementById("csv-import-input");
+  const syncStatusEl = document.getElementById("sync-status");
+  const syncLastTimeEl = document.getElementById("sync-last-time");
 
   let draggedTaskId = null;
 
@@ -413,6 +425,329 @@
     titleInput.focus();
   });
 
+  // --- Two-Way CSV Sync ---
+  const STATUS_TO_CSV = {
+    todo: "To-do",
+    "in-progress": "Process",
+    done: "Done",
+  };
+
+  function statusFromCsv(raw) {
+    const val = String(raw || "").trim().toLowerCase();
+    if (val === "process" || val === "in-progress" || val === "in progress" || val === "進行中") {
+      return "in-progress";
+    }
+    if (val === "done" || val === "completed" || val === "已完成") {
+      return "done";
+    }
+    return "todo";
+  }
+
+  function priorityFromCsv(raw) {
+    const val = String(raw || "").trim().toLowerCase();
+    if (val === "high" || val === "高") return "High";
+    if (val === "low" || val === "低") return "Low";
+    return "Medium";
+  }
+
+  function normalizeCsvDate(raw) {
+    const val = String(raw || "").trim().replace(/\//g, "-");
+    if (!val) return "";
+    const match = val.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!match) return "";
+    return `${match[1]}-${pad2(match[2])}-${pad2(match[3])}`;
+  }
+
+  function decodeCsvBuffer(buffer) {
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+      return text.replace(/^\uFEFF/, "");
+    } catch {
+      try {
+        return new TextDecoder("big5").decode(buffer);
+      } catch {
+        return new TextDecoder("utf-8").decode(buffer).replace(/^\uFEFF/, "");
+      }
+    }
+  }
+
+  function parseCsvRows(text) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      const next = text[i + 1];
+
+      if (inQuotes) {
+        if (ch === '"' && next === '"') {
+          cell += '"';
+          i += 1;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          cell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(cell);
+        cell = "";
+      } else if (ch === "\r" && next === "\n") {
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+        i += 1;
+      } else if (ch === "\n" || ch === "\r") {
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+      } else {
+        cell += ch;
+      }
+    }
+
+    if (cell.length > 0 || row.length > 0) {
+      row.push(cell);
+      rows.push(row);
+    }
+
+    return rows.filter((r) => r.some((item) => item.trim() !== ""));
+  }
+
+  function csvEscape(value) {
+    const str = String(value ?? "");
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function serializeTasksToCsv(taskList) {
+    const header = ["標題", "優先度", "分類", "狀態", "負責人", "截止日期", "說明"];
+    const lines = [header.map(csvEscape).join(",")];
+    taskList.forEach((t) => {
+      lines.push(
+        [
+          t.title,
+          t.priority || "Medium",
+          t.category || "",
+          STATUS_TO_CSV[t.status] || "To-do",
+          t.owner || "",
+          t.dueDate ? formatDueDate(t.dueDate) : "",
+          t.description || "",
+        ]
+          .map(csvEscape)
+          .join(",")
+      );
+    });
+    return `\uFEFF${lines.join("\r\n")}\r\n`;
+  }
+
+  function parseCsvTasks(text) {
+    const rows = parseCsvRows(text);
+    if (rows.length === 0) return [];
+
+    const header = rows[0].map((h) => h.trim().replace(/^\uFEFF/, ""));
+    const findCol = (...names) =>
+      header.findIndex((h) =>
+        names.some((name) => h.toLowerCase() === name.toLowerCase())
+      );
+
+    const idxTitle = findCol("標題", "title");
+    const idxPriority = findCol("優先度", "priority");
+    const idxCategory = findCol("分類", "category");
+    const idxStatus = findCol("狀態", "status");
+    const idxOwner = findCol("負責人", "owner");
+    const idxDueDate = findCol("截止日期", "dueDate", "due_date", "due");
+    const idxDesc = findCol("說明", "任務說明", "description", "desc");
+
+    if (idxTitle === -1) {
+      throw new Error("CSV 缺少「標題」欄位，請確認第一列為標題列。");
+    }
+
+    return rows
+      .slice(1)
+      .map((cols) => {
+        const title = (cols[idxTitle] || "").trim();
+        if (!title) return null;
+        return normalizeTask({
+          id: createId(),
+          title,
+          priority: idxPriority >= 0 ? priorityFromCsv(cols[idxPriority]) : "Medium",
+          category: idxCategory >= 0 ? (cols[idxCategory] || "").trim() : "",
+          status: idxStatus >= 0 ? statusFromCsv(cols[idxStatus]) : "todo",
+          owner: idxOwner >= 0 ? (cols[idxOwner] || "").trim() : "",
+          dueDate: idxDueDate >= 0 ? normalizeCsvDate(cols[idxDueDate]) : "",
+          description: idxDesc >= 0 ? (cols[idxDesc] || "").trim() : "",
+        });
+      })
+      .filter(Boolean);
+  }
+
+  function mergeTasksByTitle(incomingTasks) {
+    const byTitle = new Map();
+    tasks.forEach((t) => byTitle.set(t.title.trim(), t));
+
+    let added = 0;
+    let updated = 0;
+
+    incomingTasks.forEach((incoming) => {
+      const key = incoming.title.trim();
+      const existing = byTitle.get(key);
+      if (existing) {
+        let changed = false;
+        const fields = ["priority", "category", "status", "owner", "dueDate", "description"];
+        fields.forEach((field) => {
+          const val = incoming[field];
+          if (val !== "" && val !== existing[field]) {
+            existing[field] = val;
+            changed = true;
+          }
+        });
+        if (changed) updated += 1;
+      } else {
+        tasks.push(incoming);
+        byTitle.set(key, incoming);
+        added += 1;
+      }
+    });
+
+    saveTasks(tasks);
+    render();
+    return { added, updated, total: tasks.length };
+  }
+
+  function setSyncStatus(message, type = "info") {
+    syncStatusEl.hidden = false;
+    syncStatusEl.textContent = message;
+    syncStatusEl.className = "sync-status";
+    if (type === "success") syncStatusEl.classList.add("is-success");
+    if (type === "error") syncStatusEl.classList.add("is-error");
+  }
+
+  function updateLastSyncTime(label) {
+    const now = new Date();
+    const stamp = `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+    const text = `上次同步：${stamp}${label ? `（${label}）` : ""}`;
+    syncLastTimeEl.textContent = text;
+    try {
+      localStorage.setItem(SYNC_META_KEY, text);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function loadLastSyncTime() {
+    try {
+      const saved = localStorage.getItem(SYNC_META_KEY);
+      if (saved) syncLastTimeEl.textContent = saved;
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function openSyncModal() {
+    syncModal.hidden = false;
+    if (typeof window.showOpenFilePicker !== "function") {
+      twoWayFileSyncBtn.disabled = true;
+      twoWayFileSyncBtn.textContent = "目前瀏覽器不支援直接寫回（請用下方匯入／匯出）";
+    }
+    closeSyncBtn.focus();
+  }
+
+  function closeSyncModal() {
+    syncModal.hidden = true;
+    openSyncBtn.focus();
+  }
+
+  function downloadCsv() {
+    const csv = serializeTasksToCsv(tasks);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "To-do_list.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    updateLastSyncTime("已匯出 CSV");
+    setSyncStatus(`已匯出 ${tasks.length} 筆任務至 To-do_list.csv（含 UTF-8 BOM）。`, "success");
+  }
+
+  async function runTwoWayFileSync() {
+    try {
+      const [fileHandle] = await window.showOpenFilePicker({
+        types: [
+          {
+            description: "CSV Files",
+            accept: { "text/csv": [".csv"] },
+          },
+        ],
+        multiple: false,
+      });
+
+      const file = await fileHandle.getFile();
+      const buffer = await file.arrayBuffer();
+      const text = decodeCsvBuffer(buffer);
+      const incoming = parseCsvTasks(text);
+      const stats = mergeTasksByTitle(incoming);
+
+      const writable = await fileHandle.createWritable();
+      await writable.write(serializeTasksToCsv(tasks));
+      await writable.close();
+
+      updateLastSyncTime("一鍵雙向同步");
+      setSyncStatus(
+        `雙向同步完成！新增 ${stats.added} 筆、更新 ${stats.updated} 筆，已寫回「${file.name}」（共 ${stats.total} 筆）。`,
+        "success"
+      );
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      setSyncStatus(`雙向同步失敗：${err.message || err}`, "error");
+    }
+  }
+
+  openSyncBtn.addEventListener("click", openSyncModal);
+  closeSyncBtn.addEventListener("click", closeSyncModal);
+  syncModal.addEventListener("click", (event) => {
+    if (event.target === syncModal) closeSyncModal();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !syncModal.hidden) closeSyncModal();
+  });
+
+  twoWayFileSyncBtn.addEventListener("click", runTwoWayFileSync);
+  exportCsvBtn.addEventListener("click", downloadCsv);
+  importCsvBtn.addEventListener("click", () => {
+    csvImportInput.value = "";
+    csvImportInput.click();
+  });
+
+  csvImportInput.addEventListener("change", async () => {
+    const file = csvImportInput.files && csvImportInput.files[0];
+    if (!file) return;
+    try {
+      const buffer = await file.arrayBuffer();
+      const text = decodeCsvBuffer(buffer);
+      const incoming = parseCsvTasks(text);
+      const stats = mergeTasksByTitle(incoming);
+      updateLastSyncTime("已匯入 CSV");
+      setSyncStatus(
+        `匯入完成！新增 ${stats.added} 筆、更新 ${stats.updated} 筆（看板共 ${stats.total} 筆）。`,
+        "success"
+      );
+    } catch (err) {
+      setSyncStatus(`匯入失敗：${err.message || err}`, "error");
+    }
+  });
+
+  loadLastSyncTime();
   setupDropZones();
   render();
 })();

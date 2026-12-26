@@ -24,6 +24,15 @@
       </div>
       <div class="header-stats">
         <span class="stat-pill" id="total-count">共 0 項任務</span>
+        <button type="button" class="btn-sync" id="open-sync-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
+            <path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"></path>
+          </svg>
+          雙向同步資料
+        </button>
       </div>
     </header>
 
@@ -159,6 +168,51 @@
         <div class="task-list" id="list-done" data-status="done"></div>
       </section>
     </main>
+  </div>
+
+  <div class="modal-backdrop" id="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="sync-modal-title">雙向同步資料（CSV）</h2>
+          <p class="modal-subtitle">依「標題」智慧合併看板與本機 CSV 檔案，匯出含 UTF-8 BOM 可直接用 Excel 開啟。</p>
+        </div>
+        <button type="button" class="icon-btn" id="close-sync-btn" aria-label="關閉同步視窗">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="sync-option" id="fs-sync-section">
+          <div class="sync-option-info">
+            <h3>一鍵雙向同步本機檔案</h3>
+            <p>選擇 <code>To-do_list.csv</code> 後，會先讀入合併至看板，再將最新結果直接寫回同一個檔案（支援 Chrome / Edge）。</p>
+          </div>
+          <button type="button" class="btn-primary btn-full" id="two-way-file-sync-btn">
+            選擇 CSV 執行雙向同步
+          </button>
+        </div>
+
+        <div class="sync-divider"><span>或使用通用匯入 / 匯出（所有瀏覽器）</span></div>
+
+        <div class="sync-actions-grid">
+          <button type="button" class="btn-secondary" id="import-csv-btn">
+            匯入 CSV（檔案 → 看板）
+          </button>
+          <button type="button" class="btn-secondary" id="export-csv-btn">
+            匯出 CSV（看板 → 檔案）
+          </button>
+        </div>
+
+        <input type="file" id="csv-import-input" accept=".csv,text/csv" hidden />
+
+        <div class="sync-status" id="sync-status" role="status" aria-live="polite" hidden></div>
+        <p class="sync-meta" id="sync-last-time">尚未執行同步</p>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>
